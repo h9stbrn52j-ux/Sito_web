@@ -172,10 +172,10 @@ function layout({ path, root, title, description, image, current, body, bodyClas
 <meta name="twitter:description" content="${esc(clip(description, 200))}">
 <meta name="twitter:image" content="${esc(og)}">
 <meta name="theme-color" content="#0a0a0b">
-<link rel="icon" href="${root}favicon.ico" sizes="48x48">
-<link rel="icon" type="image/png" sizes="96x96" href="${root}assets/img/icon-96.png">
-<link rel="icon" type="image/png" sizes="192x192" href="${root}assets/img/icon-192.png">
-<link rel="apple-touch-icon" href="${root}assets/img/apple-touch-icon.png">
+<link rel="icon" href="${root}favicon.ico?v=2" sizes="48x48">
+<link rel="icon" type="image/png" sizes="96x96" href="${root}assets/img/icon-96.png?v=2">
+<link rel="icon" type="image/png" sizes="192x192" href="${root}assets/img/icon-192.png?v=2">
+<link rel="apple-touch-icon" href="${root}assets/img/apple-touch-icon.png?v=2">
 <link rel="manifest" href="${root}site.webmanifest">
 <link rel="preload" href="${root}assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="${root}assets/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
