@@ -834,6 +834,7 @@ Disallow: /
 
 User-agent: *
 Allow: /
+Disallow: /studio/
 
 Sitemap: ${site.url}/sitemap.xml
 `

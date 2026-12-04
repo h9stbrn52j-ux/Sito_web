@@ -61,3 +61,14 @@ i fotogrammi dell'intro sono le copertine dei progetti.
 Il sito online resta quello di prima: non si rompe nulla. Clicca sulla croce: una riga `ERRORE`
 spiega cosa manca. Di solito è una virgola o una virgoletta cancellata, oppure il nome in `"cover"`
 diverso dal file caricato. Correggi e salva di nuovo.
+
+## C. Lo Studio: modificare il sito senza scrivere codice
+
+Apri **lorenzomangini.com/studio/** (la pagina è privata: non compare su Google e senza chiave non si può usare).
+
+- **Prima volta**: segui i 3 passi sullo schermo per creare la chiave di accesso su GitHub e incollala. Resta salvata in quel browser.
+- **Contenuti**: tutti i lavori nell'ordine della home. Trascinali per cambiare l'ordine, tocca l'occhio per nasconderli o rimetterli in home, la matita per modificarli (titolo, ruolo, copertina, video, foto, testi, crediti), «Nuovo lavoro» per aggiungerne uno.
+- **Vertical ADV**: reel (aggiungi con il link, cambia ordine e copertine), loghi del carosello (con la grandezza di ognuno) e tutti i testi in italiano e inglese.
+- **Pagine** e **Personalizzazione**: testo About, contatti, social, descrizioni per Google.
+- **Salva** conserva le modifiche nel browser; **Pubblica** le mette online (circa un minuto).
+- **Cronologia**: ogni pubblicazione è una versione; puoi tornare a una precedente con «Ripristina».
