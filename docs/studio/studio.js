@@ -591,6 +591,13 @@ async function busy(msg, fn) {
 const app = $('#app');
 
 async function start() {
+  const m = location.hash.match(/^#connect=([\w-]+)/);
+  if (m) {
+    S.token = m[1];
+    store.set(TOKEN_KEY, m[1]);
+    history.replaceState(null, '', location.pathname + '#/dashboard');
+    setTimeout(() => toast('Questo dispositivo è collegato allo Studio.'), 1500);
+  }
   app.innerHTML = `<div class="loading"><div><div class="brand__mark"></div>Apro lo Studio…</div></div>`;
   if (!S.token) return viewLogin();
   try {
@@ -645,6 +652,7 @@ function viewLogin(error = '') {
     <h1>Collega lo Studio</h1>
     <p class="lead">Lo Studio modifica il tuo sito direttamente su GitHub, dove è salvato. Serve una chiave di accesso, da creare una volta sola su questo dispositivo: ci vogliono due minuti.</p>
     ${error ? `<div class="err-box">${esc(error)}</div>` : ''}
+    <div class="notice"><span class="notice__dot"></span><p><strong>Hai già collegato lo Studio su un altro dispositivo?</strong> Lì apri <b>Impostazioni → Collega un altro dispositivo</b> e inquadra il QR code con la fotocamera: non serve creare una chiave nuova.</p></div>
     <ol class="howto">
       <li><b>Apri la pagina di GitHub per creare la chiave</b> (entra con il tuo account se te lo chiede).<br>
         <a class="btn btn--primary" href="${TOKEN_URL}" target="_blank" rel="noopener">${ic('ext')} Crea la chiave su GitHub</a></li>
@@ -1362,6 +1370,11 @@ function vImpostazioni() {
         <div class="card__foot"><button class="btn btn--danger btn--sm" data-act="logout">${ic('logout')} Scollega questo dispositivo</button></div>
       </section>
       <section class="card">
+        <h2>Collega un altro dispositivo</h2>
+        <p>Per usare lo Studio anche da iPhone, iPad o un altro computer senza creare una chiave nuova: mostro un QR code da inquadrare con la fotocamera.</p>
+        <div class="card__foot"><button class="btn btn--primary btn--sm" data-act="link-device">${ic('phone')} Collega un altro dispositivo</button></div>
+      </section>
+      <section class="card">
         <h2>Modifiche non pubblicate</h2>
         <p>${isDirty() ? `Ci sono ${Math.max(1, S.changes.length)} modifiche salvate in questo browser e non ancora online.` : 'Non ci sono modifiche in sospeso.'}</p>
         <div class="card__foot"><button class="btn btn--sm" data-act="discard"${isDirty() ? '' : ' disabled'}>Scarta tutte le modifiche</button></div>
@@ -1514,6 +1527,7 @@ async function onClick(e) {
     case 'discard': return discardAll();
     case 'redeploy': return redeploy(a);
     case 'logout': return logout();
+    case 'link-device': return linkDevice();
     case 'new-project': return newProject();
     case 'buf-save': return saveBuf(describeBuf());
     case 'buf-undo': S.buf = clone(S.data); S.bufDirty = false; return render();
@@ -1800,6 +1814,39 @@ function logout() {
     location.hash = '';
     location.reload();
   });
+}
+
+function loadQr() {
+  if (window.qrcode) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'qrcode.js?v=1';
+    sc.onload = res;
+    sc.onerror = () => rej(new Error('Non riesco a creare il QR code. Usa «Copia il link».'));
+    document.head.appendChild(sc);
+  });
+}
+async function linkDevice() {
+  const link = `${SITE}/studio/#connect=${S.token}`;
+  let svg = '';
+  try {
+    await loadQr();
+    const q = window.qrcode(0, 'M');
+    q.addData(link);
+    q.make();
+    svg = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
+  } catch (e) { svg = `<p>${esc(e.message)}</p>`; }
+  const { el } = modal({
+    title: 'Collega un altro dispositivo',
+    body: `<p>Sull'iPhone apri la <b>Fotocamera</b>, inquadra il codice e tocca il link che compare. Lo Studio si apre già collegato.</p>
+      <div class="qr">${svg}</div>
+      <p style="font-size:13px">Il codice contiene la tua chiave di accesso: non mostrarlo e non mandare il link a nessuno. Se pensi che l'abbia visto qualcun altro, cancella la chiave su GitHub (Settings → Developer settings → Personal access tokens) e creane una nuova.</p>`,
+    foot: `<button class="brk" data-copy>Copia il link</button><button class="btn btn--primary" data-close>Fatto</button>`,
+  });
+  el.querySelector('[data-copy]').onclick = async () => {
+    try { await navigator.clipboard.writeText(link); toast('Link copiato: incollalo sull\'altro dispositivo (con un Mac e un iPhone sullo stesso account lo trovi già negli appunti).'); }
+    catch { toast('Non riesco a copiare il link.', { err: true }); }
+  };
 }
 
 async function redeploy(btn) {
