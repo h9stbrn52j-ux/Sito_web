@@ -655,3 +655,40 @@
       .catch(function (err) { if (window.console) console.warn('intro 3D non disponibile:', err); clearTimeout(giveUp); close(); });
   }
 })();
+
+
+/* ---------- chicche ---------- */
+(function () {
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // parentesi che scivolano tra i filtri + dissolvenza dei lavori
+  var bar = document.querySelector('.filters');
+  var grid = document.querySelector('.grid');
+  if (bar) {
+    var ind = document.createElement('span');
+    ind.className = 'filters__ind';
+    ind.setAttribute('aria-hidden', 'true');
+    bar.appendChild(ind);
+    var place = function () {
+      var a = bar.querySelector('.filter.is-active');
+      if (!a) return;
+      ind.style.width = a.offsetWidth + 'px';
+      ind.style.transform = 'translateX(' + a.offsetLeft + 'px)';
+    };
+    bar.addEventListener('click', function (e) {
+      if (!e.target.closest('.filter')) return;
+      requestAnimationFrame(place);
+      if (grid && !reduced) { grid.classList.remove('is-flash'); void grid.offsetWidth; grid.classList.add('is-flash'); }
+    });
+    addEventListener('resize', place);
+    place();
+    if (document.fonts) document.fonts.ready.then(place);
+  }
+  // immagini che compaiono morbide
+  document.querySelectorAll('.card__img, .video__frame img, .next__media img').forEach(function (img) {
+    if (img.complete && img.naturalWidth) return;
+    img.classList.add('is-loading');
+    var done = function () { img.classList.remove('is-loading'); };
+    img.addEventListener('load', done, { once: true });
+    img.addEventListener('error', done, { once: true });
+  });
+})();

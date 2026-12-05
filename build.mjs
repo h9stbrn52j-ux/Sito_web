@@ -386,6 +386,12 @@ ${ld({ '@type': 'WebSite', '@id': `${site.url}/#website`, url: `${site.url}/`, n
   write('index.html', layout({ path: '', root, title: site.title, description: site.description, current: 'work', body, bodyClass: 'page-home', head }));
 }
 
+function nextOf(p) {
+  const list = projects.filter((x) => x.listed !== false);
+  const k = list.indexOf(p);
+  return k < 0 ? null : list[(k + 1) % list.length];
+}
+
 function projectPage(p, i) {
   const root = '../';
   const firstVideo = (function find(bs) {
@@ -417,6 +423,10 @@ ${renderBlocks(p.blocks, root, p)}
     <h2 class="label" id="credits-title">Credits</h2>
     <p>${p.credits.map(esc).join('<br>')}</p>
   </section>` : ''}
+  ${(() => { const n = nextOf(p); return n ? `<a class="next" href="${root}${n.slug}/">
+    <span class="next__txt"><span class="label">Next project</span><span class="next__title">${esc(n.title)} <span class="next__arrow" aria-hidden="true">→</span></span></span>
+    <span class="next__media"><img ${imgAttrs(`${root}assets/img/covers/`, n.cover, 1600)} sizes="320px" alt="" loading="lazy" decoding="async"></span>
+  </a>` : ''; })()}
 </article>`;
   const credits = (p.credits || []).join('. ').replace(/\.\./g, '.');
   const description = `${p.fullTitle} (${[roleOf(p), p.year].filter(Boolean).join(', ')}). ${credits ? credits + '. ' : ''}From the portfolio of ${site.name}, ${site.tagline}.`;
