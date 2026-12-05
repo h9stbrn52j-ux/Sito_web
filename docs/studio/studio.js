@@ -1538,7 +1538,7 @@ function vInfo() {
         <span style="display:flex"><button class="icon-btn icon-btn--sm" data-act="mv" data-list="site.socials" data-i="${i}" data-d="-1" title="Su">${ic('up')}</button><button class="icon-btn icon-btn--sm" data-act="mv" data-list="site.socials" data-i="${i}" data-d="1" title="Giù">${ic('down')}</button><button class="icon-btn icon-btn--sm is-danger" data-act="del" data-list="site.socials" data-i="${i}" title="Togli">${ic('trash')}</button></span></div>`
         )
         .join('')}
-      <div class="hint" style="margin:0 0 16px;color:var(--faint);font-size:12.5px">Vimeo, Instagram e LinkedIn hanno anche l'icona in alto nel sito (se il nome è scritto così). Tutti i social compaiono nel menu, in fondo alle pagine, in About e in Contatti.</div>
+      <div class="hint" style="margin:0 0 16px;color:var(--faint);font-size:12.5px">Vimeo, Instagram, X e LinkedIn hanno anche l'icona in alto nel sito (se il nome è scritto così). Tutti i social compaiono nel menu, in fondo alle pagine, in About e in Contatti.</div>
     </div>
     <div class="group"><h3>Pulsante Vertical ADV in home</h3>
       <div class="grid2"><div class="field"><label>Scritta piccola</label><input type="text" data-f="site.service.label" value="${esc((s.service || {}).label)}"></div>
