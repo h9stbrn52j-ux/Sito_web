@@ -405,6 +405,7 @@ tr.row:hover .work__tools, tr.row:focus-within .work__tools { opacity: 1; }
 .changes li:first-child { border-top: 0; }
 .qr { width: min(280px, 100%); margin: 6px auto 16px; padding: 10px; background: #fff; border-radius: 12px; }
 .qr svg { width: 100%; height: auto; }
+.linkcode { text-align: center; font: 700 clamp(24px, 6vw, 34px)/1.2 var(--mono); letter-spacing: 0.12em; color: var(--accent); margin: 0 0 4px; user-select: all; }
 .err-box { padding: 12px 14px; border-radius: 8px; background: rgba(232, 139, 125, 0.1); border: 1px solid rgba(232, 139, 125, 0.4); color: #f2b2a8; margin-bottom: 14px; font-size: 13.5px; }
 
 /* messaggi in basso (come la "snackbar" di YouTube) */

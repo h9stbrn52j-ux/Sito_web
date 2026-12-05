@@ -66,7 +66,9 @@ diverso dal file caricato. Correggi e salva di nuovo.
 
 Apri **lorenzomangini.com/studio/** (la pagina è privata: non compare su Google e senza chiave non si può usare).
 
-- **Prima volta**: segui i 3 passi sullo schermo per creare la chiave di accesso su GitHub e incollala. Resta salvata in quel browser.
+- **Prima volta**: segui i 3 passi sullo schermo per creare la chiave di accesso su GitHub, incollala e scegli il tuo **codice dello Studio** (almeno 8 caratteri). La chiave resta solo su quel dispositivo, cifrata con il codice; lo Studio chiede il codice a ogni apertura e si blocca da solo dopo 20 minuti.
+- **Altri dispositivi (iPhone…)**: dal Mac, Impostazioni → Collega un altro dispositivo: inquadra il QR code e scrivi il codice di collegamento (vale 10 minuti).
+- **Se perdi un dispositivo**: revoca la chiave su GitHub (Impostazioni dello Studio → Revoca la chiave) e creane una nuova.
 - **Contenuti**: tutti i lavori nell'ordine della home. Trascinali per cambiare l'ordine, tocca l'occhio per nasconderli o rimetterli in home, la matita per modificarli (titolo, ruolo, copertina, video, foto, testi, crediti), «Nuovo lavoro» per aggiungerne uno.
 - **Vertical ADV**: reel (aggiungi con il link, cambia ordine e copertine), loghi del carosello (con la grandezza di ognuno) e tutti i testi in italiano e inglese.
 - **Pagine** e **Personalizzazione**: testo About, contatti, social, descrizioni per Google.

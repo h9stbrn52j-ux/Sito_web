@@ -96,7 +96,7 @@ const ic = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 /* ---------------------------------------------------------------- stato */
 
 const S = {
-  token: store.get(TOKEN_KEY),
+  token: null, // la chiave sta solo in memoria, mai salvata in chiaro
   user: null,
   data: null, // la bozza su cui si lavora (tutto site.json)
   baseSha: '', // versione di site.json su GitHub da cui è partita la bozza
@@ -525,7 +525,7 @@ function askForm({ title, intro = '', fields, ok = 'Conferma', wide = false, che
         return `<div class="field"><label for="${id}">${esc(x.label)}</label><input class="input" id="${id}" name="${x.name}" type="file" accept="image/*">${x.hint ? `<div class="hint">${x.hint}</div>` : ''}</div>`;
       if (x.type === 'textarea')
         return `<div class="field"><label for="${id}">${esc(x.label)}</label><textarea id="${id}" name="${x.name}" placeholder="${esc(x.placeholder || '')}">${esc(x.value || '')}</textarea>${x.hint ? `<div class="hint">${x.hint}</div>` : ''}</div>`;
-      return `<div class="field"><label for="${id}">${esc(x.label)}</label><input id="${id}" name="${x.name}" type="text" ${x.list ? `list="${id}_l"` : ''} value="${esc(x.value || '')}" placeholder="${esc(x.placeholder || '')}" autocomplete="off">${
+      return `<div class="field"><label for="${id}">${esc(x.label)}</label><input id="${id}" name="${x.name}" type="${/codice/i.test(x.label) ? 'password' : 'text'}" ${x.list ? `list="${id}_l"` : ''} value="${esc(x.value || '')}" placeholder="${esc(x.placeholder || '')}" autocomplete="off">${
         x.list ? `<datalist id="${id}_l">${x.list.map((o) => `<option value="${esc(o)}">`).join('')}</datalist>` : ''
       }${x.hint ? `<div class="hint">${x.hint}</div>` : ''}</div>`;
     };
@@ -588,18 +588,228 @@ async function busy(msg, fn) {
 
 /* ---------------------------------------------------------------- avvio */
 
+/* ---------------------------------------------------------------- sicurezza
+   - La chiave di GitHub non è mai salvata in chiaro: sul dispositivo resta solo cifrata (AES-256)
+     con il codice dello Studio scelto da te. Senza codice, quello che è salvato non serve a niente.
+   - Ogni volta che apri lo Studio chiede il codice; dopo 20 minuti senza usarlo si blocca da solo.
+   - Troppi codici sbagliati: attese crescenti, poi la chiave viene cancellata dal dispositivo.
+   - Per collegare un altro dispositivo il QR code contiene la chiave cifrata con un codice
+     di collegamento mostrato a parte (e valido 10 minuti): il QR da solo è inutile. */
+
+const VAULT_KEY = 'lm-studio-vault';
+const TRIES_KEY = 'lm-studio-tries';
+const IDLE_MIN = 20;
+const ITER = 600000;
+const te = new TextEncoder();
+const td = new TextDecoder();
+const b64u = (u8) => { let s = ''; u8.forEach((c) => (s += String.fromCharCode(c))); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
+async function kdf(secret, salt, iter) {
+  const base = await crypto.subtle.importKey('raw', te.encode(secret), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function seal(secret, obj, iter = ITER) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await kdf(secret, salt, iter);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(JSON.stringify(obj))));
+  const out = new Uint8Array(29 + ct.length);
+  out[0] = 1; out.set(salt, 1); out.set(iv, 17); out.set(ct, 29);
+  return b64u(out);
+}
+async function unseal(secret, packed, iter = ITER) {
+  const u = unb64u(packed);
+  if (u[0] !== 1) throw new Error('formato');
+  const key = await kdf(secret, u.slice(1, 17), iter);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(17, 29) }, key, u.slice(29));
+  return JSON.parse(td.decode(pt));
+}
+const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function linkCode() {
+  const r = crypto.getRandomValues(new Uint8Array(10));
+  const c = [...r].map((x) => CODE_ABC[x % 32]).join('');
+  return c.slice(0, 5) + '-' + c.slice(5);
+}
+const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+const tries = {
+  get: () => { try { return JSON.parse(store.get(TRIES_KEY)) || { n: 0, until: 0 }; } catch { return { n: 0, until: 0 }; } },
+  fail() {
+    const t = tries.get();
+    t.n++;
+    if (t.n >= 5) t.until = Date.now() + 30000 * 2 ** (t.n - 5);
+    store.set(TRIES_KEY, JSON.stringify(t));
+    return t;
+  },
+  reset: () => store.del(TRIES_KEY),
+};
+function wipeDevice() {
+  store.del(VAULT_KEY);
+  store.del(TOKEN_KEY);
+  store.del(TRIES_KEY);
+  S.token = null;
+}
+
+/* blocco automatico dopo un po' che non lo usi */
+let lastActive = Date.now();
+['pointerdown', 'keydown', 'scroll'].forEach((ev) => document.addEventListener(ev, () => (lastActive = Date.now()), { passive: true, capture: true }));
+setInterval(() => {
+  if (S.token && !S.publishing && Date.now() - lastActive > IDLE_MIN * 60000) lockNow();
+}, 20000);
+function lockNow() {
+  if (!store.get(VAULT_KEY) || !S.token) return;
+  S.token = null;
+  const { el, close } = modal({ title: 'Studio bloccato', closable: false, body: unlockForm(), foot: '' });
+  bindUnlock(el, () => { close(); toast('Bentornato.'); });
+}
+
 const app = $('#app');
 
+function screen(title, lead, inner) {
+  app.innerHTML = `<div class="login"><div class="login__box">
+    <div class="login__brand"><div class="brand__mark"></div><span class="brand__name">Lorenzo Mangini <small>STUDIO</small></span></div>
+    <h1>${title}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}${inner}</div></div>`;
+}
+function unlockForm(err = '') {
+  return `<div class="err-box"${err ? '' : ' hidden'}>${esc(err)}</div>
+    <form class="login__form" data-unlock>
+      <input class="input" name="c" type="password" placeholder="Codice dello Studio" autocomplete="current-password" required>
+      <button class="btn btn--primary" type="submit">Sblocca</button>
+    </form>
+    <p class="lead" style="margin-top:16px;font-size:13px"><button class="brk" type="button" data-forgot>Ho dimenticato il codice</button></p>`;
+}
+function bindUnlock(root, onOk) {
+  const form = root.querySelector('[data-unlock]');
+  const err = root.querySelector('.err-box');
+  const show = (m) => { err.textContent = m; err.hidden = !m; };
+  setTimeout(() => form.c.focus(), 50);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const t = tries.get();
+    if (t.until > Date.now()) return show(`Troppi tentativi sbagliati: riprova tra ${Math.ceil((t.until - Date.now()) / 1000)} secondi.`);
+    const btn = form.querySelector('button');
+    btn.disabled = true;
+    btn.textContent = 'Controllo…';
+    try {
+      const v = await unseal(form.c.value, store.get(VAULT_KEY));
+      S.token = v.t;
+      tries.reset();
+      lastActive = Date.now();
+      onOk();
+    } catch {
+      btn.disabled = false;
+      btn.textContent = 'Sblocca';
+      const f = tries.fail();
+      form.c.value = '';
+      if (f.n >= 10) {
+        wipeDevice();
+        return viewLogin('Troppi codici sbagliati: per sicurezza ho tolto la chiave da questo dispositivo. Ricollegalo.');
+      }
+      show(f.n >= 5 ? `Codice sbagliato. Per sicurezza aspetta ${Math.round((f.until - Date.now()) / 1000)} secondi prima di riprovare.` : `Codice sbagliato (${f.n} di 10: dopo 10 tentativi la chiave viene tolta da questo dispositivo).`);
+    }
+  };
+  root.querySelector('[data-forgot]').onclick = async () => {
+    if (!(await confirmBox('Hai dimenticato il codice?', 'Tolgo la chiave da questo dispositivo: poi lo ricolleghi con il QR code da un altro dispositivo già collegato, oppure con una chiave nuova di GitHub. Le modifiche non pubblicate restano.', { ok: 'Togli la chiave', danger: true }))) return;
+    wipeDevice();
+    location.hash = '';
+    location.reload();
+  };
+}
+
+function viewUnlock() {
+  screen('Studio bloccato', 'Inserisci il codice dello Studio che hai scelto per questo dispositivo.', unlockForm());
+  bindUnlock(app, boot);
+}
+
+/* scelta del codice dello Studio per questo dispositivo */
+function viewSetPin(then, lead = '') {
+  screen(
+    'Scegli il codice dello Studio',
+    lead || 'Te lo chiederò ogni volta che apri lo Studio su questo dispositivo. Protegge la chiave di accesso: senza il codice, quello che resta salvato qui è illeggibile. Non è la password di GitHub.',
+    `<div class="err-box" hidden></div>
+    <form data-pin>
+      <div class="field"><label>Codice (almeno 8 caratteri)</label><input class="input" name="a" type="password" autocomplete="new-password" required></div>
+      <div class="field"><label>Ripetilo</label><input class="input" name="b" type="password" autocomplete="new-password" required></div>
+      <p class="lead" style="font-size:13px;margin:0 0 16px">Consiglio: una parola che ricordi più qualche numero (es. <i>spiga</i> + anno + un simbolo). Puoi usare lo stesso codice su tutti i tuoi dispositivi.</p>
+      <button class="btn btn--primary" type="submit">Salva il codice</button>
+    </form>`
+  );
+  const form = $('[data-pin]');
+  const err = $('.err-box');
+  setTimeout(() => form.a.focus(), 50);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const a = form.a.value, b = form.b.value;
+    const show = (m) => { err.textContent = m; err.hidden = false; };
+    if (a.length < 8) return show('Il codice deve avere almeno 8 caratteri.');
+    if (a !== b) return show('I due codici non sono uguali.');
+    if (/^(.)\1+$/.test(a) || /^(12345678|password|00000000|87654321)/i.test(a)) return show('Questo codice è troppo facile da indovinare.');
+    form.querySelector('button').disabled = true;
+    store.set(VAULT_KEY, await seal(a, { t: S.token }));
+    store.del(TOKEN_KEY);
+    tries.reset();
+    then();
+  };
+}
+
+/* arrivo da un QR code di collegamento */
+function viewReceive(packed) {
+  let left = 5;
+  screen(
+    'Collega questo dispositivo',
+    'Scrivi il <b>codice di collegamento</b> che vedi sotto il QR code sull\'altro dispositivo (10 caratteri).',
+    `<div class="err-box" hidden></div>
+    <form class="login__form" data-recv>
+      <input class="input" name="c" type="text" placeholder="XXXXX-XXXXX" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required style="font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase">
+      <button class="btn btn--primary" type="submit">Collega</button>
+    </form>`
+  );
+  const form = $('[data-recv]');
+  const err = $('.err-box');
+  setTimeout(() => form.c.focus(), 50);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const show = (m) => { err.textContent = m; err.hidden = false; };
+    form.querySelector('button').disabled = true;
+    try {
+      const v = await unseal(normCode(form.c.value), packed);
+      if (!v.exp || Date.now() > v.exp) throw Object.assign(new Error(), { expired: true });
+      S.token = v.t;
+      viewSetPin(boot, 'Ultimo passo: scegli il codice dello Studio per questo dispositivo. Te lo chiederò ogni volta che lo apri.');
+    } catch (x) {
+      form.querySelector('button').disabled = false;
+      if (x.expired) return show('Questo QR code è scaduto (vale 10 minuti). Generane uno nuovo sull\'altro dispositivo.');
+      left--;
+      if (left <= 0) { screen('QR code non più valido', 'Troppi tentativi. Genera un nuovo QR code sull\'altro dispositivo e inquadralo di nuovo.', ''); return; }
+      show(`Codice sbagliato. Ti restano ${left} tentativi.`);
+    }
+  };
+}
+
 async function start() {
+  // lo Studio non si apre dentro altre pagine (protezione contro i siti che lo incorniciano)
+  if (window.top !== window.self) { document.body.innerHTML = ''; return; }
+  if (!window.crypto || !crypto.subtle) {
+    screen('Browser non supportato', 'Apri lo Studio con Safari, Chrome, Firefox o Edge aggiornati.', '');
+    return;
+  }
   const m = location.hash.match(/^#connect=([\w-]+)/);
   if (m) {
-    S.token = m[1];
-    store.set(TOKEN_KEY, m[1]);
-    history.replaceState(null, '', location.pathname + '#/dashboard');
-    setTimeout(() => toast('Questo dispositivo è collegato allo Studio.'), 1500);
+    history.replaceState(null, '', location.pathname); // il link non resta nella barra degli indirizzi
+    if (store.get(VAULT_KEY)) store.del(VAULT_KEY);
+    return viewReceive(m[1]);
   }
+  if (store.get(VAULT_KEY)) return viewUnlock();
+  const legacy = store.get(TOKEN_KEY); // chiave salvata in chiaro dalla prima versione dello Studio: la cifro
+  if (legacy) {
+    S.token = legacy;
+    return viewSetPin(boot, 'Ho rinforzato la sicurezza dello Studio: da ora la chiave di accesso resta cifrata su questo dispositivo. Scegli un codice: te lo chiederò ogni volta che apri lo Studio.');
+  }
+  return viewLogin();
+}
+
+async function boot() {
   app.innerHTML = `<div class="loading"><div><div class="brand__mark"></div>Apro lo Studio…</div></div>`;
-  if (!S.token) return viewLogin();
   try {
     await gh(`/repos/${REPO}`);
     S.user = await gh('/user').catch(() => null);
@@ -616,13 +826,16 @@ async function start() {
         S.changes = d.changes || [];
       } else conflict = d;
     }
+    if (!location.hash || location.hash === '#') history.replaceState(null, '', '#/dashboard');
     shell();
     route();
     if (conflict) resolveDraftConflict(conflict, main);
   } catch (e) {
-    if (e.status === 401 || e.status === 404) return viewLogin(friendly(e));
-    app.innerHTML = `<div class="login"><div class="login__box"><div class="login__brand"><div class="brand__mark"></div><span class="brand__name">Studio</span></div>
-      <h1>Non riesco ad aprire lo Studio</h1><p class="lead">${esc(friendly(e))}</p><button class="btn btn--primary" onclick="location.reload()">Riprova</button></div></div>`;
+    if (e.status === 401 || e.status === 404) {
+      wipeDevice();
+      return viewLogin(friendly(e));
+    }
+    screen('Non riesco ad aprire lo Studio', esc(friendly(e)), '<a class="btn btn--primary" href="">Riprova</a>');
   }
 }
 
@@ -652,16 +865,18 @@ function viewLogin(error = '') {
     <h1>Collega lo Studio</h1>
     <p class="lead">Lo Studio modifica il tuo sito direttamente su GitHub, dove è salvato. Serve una chiave di accesso, da creare una volta sola su questo dispositivo: ci vogliono due minuti.</p>
     ${error ? `<div class="err-box">${esc(error)}</div>` : ''}
-    <div class="notice"><span class="notice__dot"></span><p><strong>Hai già collegato lo Studio su un altro dispositivo?</strong> Lì apri <b>Impostazioni → Collega un altro dispositivo</b> e inquadra il QR code con la fotocamera: non serve creare una chiave nuova.</p></div>
+    <div class="notice"><span class="notice__dot"></span><p><strong>Hai già collegato lo Studio su un altro dispositivo?</strong> Lì apri <b>Impostazioni → Collega un altro dispositivo</b>, inquadra il QR code con la fotocamera e scrivi il codice di collegamento: non serve creare una chiave nuova.</p></div>
     <ol class="howto">
       <li><b>Apri la pagina di GitHub per creare la chiave</b> (entra con il tuo account se te lo chiede).<br>
         <a class="btn btn--primary" href="${TOKEN_URL}" target="_blank" rel="noopener">${ic('ext')} Crea la chiave su GitHub</a></li>
-      <li><b>Controlla queste voci</b> (di solito sono già compilate):
+      <li><b>Compila queste voci</b> (potrebbero essere già compilate):
         <ul>
           <li><b>Repository access</b>: scegli <i>Only select repositories</i> e seleziona <b>Sito_web</b></li>
           <li><b>Permissions → Contents</b>: <i>Read and write</i></li>
           <li><b>Permissions → Actions</b>: <i>Read and write</i></li>
+          <li><b>Expiration</b>: 1 anno (366 giorni) va bene; alla scadenza ne crei una nuova</li>
         </ul>
+        Non dare altri permessi: lo Studio non ne ha bisogno.
         Poi premi <b>Generate token</b> in fondo alla pagina.</li>
       <li><b>Copia la chiave</b> (inizia con <code>github_pat_</code>) e incollala qui sotto.</li>
     </ol>
@@ -669,15 +884,23 @@ function viewLogin(error = '') {
       <input class="input" name="t" type="password" placeholder="Incolla qui la chiave" autocomplete="off" spellcheck="false" required>
       <button class="btn btn--primary" type="submit">Collega</button>
     </form>
-    <p class="lead" style="margin-top:16px;font-size:13px">La chiave resta salvata solo in questo browser. Puoi scollegarla quando vuoi da Impostazioni.</p>
+    <p class="lead" style="margin-top:16px;font-size:13px">Subito dopo sceglierai un codice dello Studio: la chiave resta salvata solo su questo dispositivo, cifrata con quel codice.</p>
   </div></div>`;
   $('.login__form').onsubmit = async (e) => {
     e.preventDefault();
     const t = e.target.t.value.trim();
     if (!/^(github_pat_|ghp_|gho_)/.test(t)) return viewLogin('Questa non sembra una chiave di GitHub: deve iniziare con github_pat_. Ricopiala per intero.');
+    const btn = e.target.querySelector('button');
+    btn.disabled = true;
+    btn.textContent = 'Controllo…';
     S.token = t;
-    store.set(TOKEN_KEY, t);
-    start();
+    try {
+      await gh(`/repos/${REPO}`);
+    } catch (err) {
+      S.token = null;
+      return viewLogin(friendly(err));
+    }
+    viewSetPin(boot);
   };
 }
 
@@ -1366,12 +1589,19 @@ function vImpostazioni() {
         <h2>Account collegato</h2>
         <div style="display:flex;gap:14px;align-items:center;margin-bottom:12px"><span class="avatar" style="width:48px;height:48px">${u && u.avatar_url ? `<img src="${esc(u.avatar_url)}" alt="">` : ''}</span>
           <div><b style="color:var(--text)">${esc((u && (u.name || u.login)) || 'GitHub')}</b><br><span class="c-muted">Sito: ${esc(REPO)}</span></div></div>
-        <p>La chiave di accesso è salvata solo in questo browser. Scollegala se usi un computer non tuo.</p>
+        <p>La chiave di accesso è salvata solo su questo dispositivo, cifrata. Scollegalo se non è un dispositivo tuo.</p>
         <div class="card__foot"><button class="btn btn--danger btn--sm" data-act="logout">${ic('logout')} Scollega questo dispositivo</button></div>
       </section>
       <section class="card">
+        <h2>Sicurezza</h2>
+        <p>La chiave di accesso è salvata solo su questo dispositivo, cifrata con il tuo codice dello Studio. Lo Studio si blocca da solo dopo ${IDLE_MIN} minuti che non lo usi.</p>
+        <p>Se perdi un dispositivo o temi che qualcuno abbia la chiave, <b>revocala su GitHub</b>: smette subito di funzionare ovunque. Poi ne crei una nuova.</p>
+        <div class="card__foot"><button class="btn btn--sm" data-act="lock">Blocca ora</button><button class="btn btn--sm" data-act="change-pin">Cambia codice</button>
+          <a class="btn btn--sm btn--danger" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">${ic('ext')} Revoca la chiave su GitHub</a></div>
+      </section>
+      <section class="card">
         <h2>Collega un altro dispositivo</h2>
-        <p>Per usare lo Studio anche da iPhone, iPad o un altro computer senza creare una chiave nuova: mostro un QR code da inquadrare con la fotocamera.</p>
+        <p>Per usare lo Studio anche da iPhone, iPad o un altro computer senza creare una chiave nuova: mostro un QR code e un codice di collegamento, validi 10 minuti.</p>
         <div class="card__foot"><button class="btn btn--primary btn--sm" data-act="link-device">${ic('phone')} Collega un altro dispositivo</button></div>
       </section>
       <section class="card">
@@ -1528,6 +1758,8 @@ async function onClick(e) {
     case 'redeploy': return redeploy(a);
     case 'logout': return logout();
     case 'link-device': return linkDevice();
+    case 'lock': return lockNow();
+    case 'change-pin': return changePin();
     case 'new-project': return newProject();
     case 'buf-save': return saveBuf(describeBuf());
     case 'buf-undo': S.buf = clone(S.data); S.bufDirty = false; return render();
@@ -1807,10 +2039,9 @@ async function discardAll() {
 }
 
 function logout() {
-  confirmBox('Scollegare questo dispositivo?', 'La chiave di accesso viene tolta da questo browser. Le modifiche non pubblicate restano salvate qui.', { ok: 'Scollega', danger: true }).then((ok) => {
+  confirmBox('Scollegare questo dispositivo?', 'La chiave di accesso viene tolta da questo dispositivo. Le modifiche non pubblicate restano salvate qui.', { ok: 'Scollega', danger: true }).then((ok) => {
     if (!ok) return;
-    store.del(TOKEN_KEY);
-    S.token = null;
+    wipeDevice();
     location.hash = '';
     location.reload();
   });
@@ -1827,26 +2058,60 @@ function loadQr() {
   });
 }
 async function linkDevice() {
-  const link = `${SITE}/studio/#connect=${S.token}`;
-  let svg = '';
+  const code = linkCode();
+  const exp = Date.now() + 10 * 60000;
+  const t = toast('Preparo il QR code…', { ms: 0 });
+  let link, svg = '';
   try {
+    link = `${SITE}/studio/#connect=${await seal(normCode(code), { t: S.token, exp })}`;
     await loadQr();
-    const q = window.qrcode(0, 'M');
+    const q = window.qrcode(0, 'L');
     q.addData(link);
     q.make();
     svg = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
   } catch (e) { svg = `<p>${esc(e.message)}</p>`; }
-  const { el } = modal({
+  t.remove();
+  const { el, close } = modal({
     title: 'Collega un altro dispositivo',
-    body: `<p>Sull'iPhone apri la <b>Fotocamera</b>, inquadra il codice e tocca il link che compare. Lo Studio si apre già collegato.</p>
+    body: `<p>1. Sull'iPhone apri la <b>Fotocamera</b>, inquadra il QR code e tocca il link.<br>2. Quando lo chiede, scrivi questo <b>codice di collegamento</b>:</p>
       <div class="qr">${svg}</div>
-      <p style="font-size:13px">Il codice contiene la tua chiave di accesso: non mostrarlo e non mandare il link a nessuno. Se pensi che l'abbia visto qualcun altro, cancella la chiave su GitHub (Settings → Developer settings → Personal access tokens) e creane una nuova.</p>`,
+      <div class="linkcode">${esc(code)}</div>
+      <p class="c-muted" style="text-align:center" data-left>Valido per 10 minuti</p>
+      <p style="font-size:13px">Il QR code da solo non basta: la chiave dentro è cifrata e serve anche il codice di collegamento, che vale 10 minuti. Non mostrarli insieme a nessuno.</p>`,
     foot: `<button class="brk" data-copy>Copia il link</button><button class="btn btn--primary" data-close>Fatto</button>`,
   });
+  const left = el.querySelector('[data-left]');
+  const timer = setInterval(() => {
+    const s = Math.round((exp - Date.now()) / 1000);
+    if (!el.isConnected) return clearInterval(timer);
+    if (s <= 0) { clearInterval(timer); close(); toast('Il QR code è scaduto. Se ti serve ancora, generane uno nuovo.'); return; }
+    left.textContent = `Valido ancora per ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }, 1000);
   el.querySelector('[data-copy]').onclick = async () => {
-    try { await navigator.clipboard.writeText(link); toast('Link copiato: incollalo sull\'altro dispositivo (con un Mac e un iPhone sullo stesso account lo trovi già negli appunti).'); }
+    try { await navigator.clipboard.writeText(link); toast('Link copiato. Incollalo in Safari sull\'altro dispositivo e scrivi il codice di collegamento.'); }
     catch { toast('Non riesco a copiare il link.', { err: true }); }
   };
+}
+
+async function changePin() {
+  const r = await askForm({
+    title: 'Cambia il codice dello Studio',
+    fields: [
+      { name: 'old', label: 'Codice attuale', required: true },
+      { name: 'a', label: 'Nuovo codice (almeno 8 caratteri)', required: true },
+      { name: 'b', label: 'Ripeti il nuovo codice', required: true },
+    ],
+    ok: 'Cambia',
+    check: async (o) => {
+      try { await unseal(o.old, store.get(VAULT_KEY)); } catch { return 'Il codice attuale non è giusto.'; }
+      if (o.a.length < 8) return 'Il nuovo codice deve avere almeno 8 caratteri.';
+      if (o.a !== o.b) return 'I due nuovi codici non sono uguali.';
+      return '';
+    },
+  });
+  if (!r) return;
+  store.set(VAULT_KEY, await seal(r.a, { t: S.token }));
+  toast('Codice cambiato.');
 }
 
 async function redeploy(btn) {
