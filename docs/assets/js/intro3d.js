@@ -77,7 +77,7 @@ export async function createCamera(canvas, { covers = [], onFrame } = {}) {
     roughness: 0.22, metalness: 0.8, clearcoat: 1, clearcoatRoughness: 0.05,
     map: canvasTex(1024, 64, (g, w, h) => {
       g.fillStyle = '#101113'; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#e8e4dc'; g.font = '600 26px "JetBrains Mono", monospace'; g.textBaseline = 'middle';
+      g.fillStyle = '#e8e4dc'; g.font = '600 26px Archivo, "Helvetica Neue", Arial, sans-serif'; g.textBaseline = 'middle';
       ['∞', '10', '5', '3', '2', '1.5', '1.2', '1'].forEach((t, i) => g.fillText(t, 40 + i * 62, h / 2));
       for (let x = 0; x < 520; x += 12) g.fillRect(x + 30, 6, 1.5, x % 36 === 0 ? 12 : 7);
     }),

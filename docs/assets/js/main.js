@@ -490,169 +490,96 @@
     });
   });
 
-  /* ---------- intro: la cinepresa 3D ----------
-     Scorrendo (o da sola dopo un attimo) la cinepresa si gira di fronte, la ripresa entra nell'obiettivo,
-     l'iride si apre su un lavoro e attraverso l'apertura compare il sito.
-     Il modello 3D si carica solo qui (assets/js/intro3d.js). Scorrere verso l'alto torna indietro. */
+  /* ---------- intro: l'otturatore ----------
+     Pellicola che tremola (otturatore velocissimo), il logo per un attimo, poi "Lorenzo / MANGINI / Director · DoP".
+     Alla fine il nome scivola esattamente dove sta nella home e si scambia con quello vero, senza scatti.
+     Solo alla prima visita (sessionStorage) e mai per chi chiede meno movimento. Un clic o un tasto la salta. */
 
   if (html.classList.contains('has-intro')) intro();
 
   function intro() {
-    var covers = [];
-    try { covers = JSON.parse($('#intro-data').textContent); } catch (e) {}
-    var root = doc.body.getAttribute('data-root') || './';
-    var it = (navigator.language || '').slice(0, 2).toLowerCase() === 'it';
-    var T = it ? { enter: 'Entra', hint: 'Scorri' } : { enter: 'Enter', hint: 'Scroll' };
-    // per il monitor della cinepresa bastano le copertine piccole
-    var big = covers.map(function (c) { return root + c; });
-
-    var el = doc.createElement('div');
-    el.className = 'intro is-loading';
-    el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', 'Intro');
-    // l'intro ha un suo video di sfondo (lo stesso del sito, sincronizzato): è opaca, quindi la pagina
-    // sotto si vede solo attraverso l'apertura dell'iride, alla fine
     var srcV = $('.bgvideo video');
+    var src = srcV ? (srcV.currentSrc || (srcV.querySelector('source') || {}).src || '') : '';
+    var el = doc.createElement('div');
+    el.className = 'intro intro--c';
+    el.setAttribute('role', 'presentation');
+    var letters = 'MANGINI'.split('').map(function (c, i) { return '<span style="transition-delay:' + (0.06 * i).toFixed(2) + 's">' + c + '</span>'; }).join('');
+    var roles = 'DIRECTOR · DOP'.split('').map(function (c) { return '<span>' + (c === ' ' ? '&nbsp;' : c) + '</span>'; }).join('');
     el.innerHTML =
-      (srcV ? '<video class="intro__bg" muted playsinline webkit-playsinline loop autoplay preload="auto" aria-hidden="true" poster="' + srcV.getAttribute('poster') + '">' + srcV.innerHTML + '</video>' : '') +
-      '<div class="intro__veil" aria-hidden="true"></div>' +
-      '<canvas class="intro__gl" aria-hidden="true"></canvas>' +
-      '<div class="intro__name"><span class="intro__last">Lorenzo Mangini</span><span class="intro__role">Director <i>/</i> Director of Photography</span></div>' +
-      '<div class="intro__hud intro__hud--tl"><span class="intro__rec"></span><span class="intro__tc">00:00:00:00</span></div>' +
-      '<div class="intro__hud intro__hud--tr"><span class="intro__t">T 16</span></div>' +
-      '<div class="intro__panel"><span class="intro__hint">' + T.hint + '<i></i></span><button type="button" class="intro__enter">[ ' + T.enter + ' ]</button></div>' +
-      '<div class="intro__progress"><i></i></div>';
+      '<div class="ic-back" aria-hidden="true">' + (src ? '<video muted playsinline webkit-playsinline loop autoplay preload="auto" src="' + src + '"></video>' : '') +
+      '<div class="ic-veil"></div><div class="ic-shutter"></div></div>' +
+      '<div class="ic-mark" aria-hidden="true"></div>' +
+      '<div class="ic-name" aria-hidden="true"><div><div class="ic-first">Lorenzo</div><div class="ic-last">' + letters + '</div><div class="ic-roles">' + roles + '</div></div></div>';
     doc.body.appendChild(el);
+    var v = $('video', el), sh = $('.ic-shutter', el), mark = $('.ic-mark', el), name = $('.ic-name', el);
+    var parts = ['.ic-first', '.ic-last', '.ic-roles'].map(function (s) { return $(s, el); });
+    var targets = [$('.hero__meta span'), $('.hero__word .fit'), $('.hero__ghost .fit')];
+    if (v) { v.muted = true; var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); }
 
-    var gl = $('.intro__gl', el), name = $('.intro__name', el);
-    var introV = $('.intro__bg', el);
-    if (introV) {
-      introV.muted = true;
-      if (reduced) { introV.removeAttribute('autoplay'); }
-      else {
-        var playIntroV = function () { if (!introV.paused) return; var pr = introV.play(); if (pr && pr.catch) pr.catch(function () {}); };
-        var syncV = function () { if (srcV && srcV.readyState > 0 && Math.abs(introV.currentTime - srcV.currentTime) > 0.15) { try { introV.currentTime = srcV.currentTime; } catch (e) {} } };
-        introV.addEventListener('loadedmetadata', function () { syncV(); playIntroV(); });
-        ['canplay', 'loadeddata'].forEach(function (ev) { introV.addEventListener(ev, playIntroV); });
-        addEventListener('touchstart', playIntroV, { once: true, passive: true });
-        playIntroV();
-      }
+    var textRect = function (node) { var r = doc.createRange(); r.selectNodeContents(node); return r.getBoundingClientRect(); };
+    function fitName() {
+      var w = innerWidth * 0.9;
+      [parts[1], parts[2]].forEach(function (p) {
+        p.style.fontSize = '100px';
+        p.style.fontSize = (100 * w / textRect(p).width * 0.99).toFixed(2) + 'px';
+      });
     }
-    var tc = $('.intro__tc', el), tstop = $('.intro__t', el);
-    var api = null, done = false, finishing = false, revealed = false;
-    var p = 0, target = 0, start = performance.now(), lastInput = start, lastTick = start, raf;
-    var W = innerWidth, H = innerHeight, mx = 0, my = 0, pmx = 0, pmy = 0;
-    var frameIdx = 0, frameTimer = null;
-    // per controllare un singolo momento della sequenza: ?introp=0.6 la ferma a quel punto
-    var freeze = /[?&]introp=([\d.]+)/.exec(location.search);
-    if (freeze) { p = target = Math.min(0.999, parseFloat(freeze[1])); }
+    fitName();
+    // le lettere dei ruoli si accendono in ordine sparso
+    $$('.ic-roles span', el).map(function (s) { return [s, Math.random()]; }).sort(function (x, y) { return x[1] - y[1]; })
+      .forEach(function (p, i) { p[0].style.setProperty('--d', (i * 0.055).toFixed(3) + 's'); });
 
-    function nextFrame() {
-      if (!api || !big.length) return;
-      frameIdx = (frameIdx + 1) % Math.min(6, big.length);
-      api.setFrame(frameIdx);
-    }
-
-    function ease(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
-    function seg(a, b) { return Math.max(0, Math.min(1, (p - a) / (b - a))); }
-
-    function tick() {
-      var now = performance.now();
-      var dt = Math.min(400, now - lastTick);
-      lastTick = now;
-      var t = (now - start) / 1000;
-      tc.textContent = '00:00:' + pad(Math.floor(t) % 60) + ':' + pad(Math.floor((t % 1) * 25));
-      if (api) {
-        // senza input per un attimo la sequenza prosegue da sola (circa 3,5 secondi in tutto)
-        if (!done && !freeze && now - lastInput > 900) target = Math.min(1, target + dt * (finishing ? 0.0016 : 0.00033));
-        p += (target - p) * Math.min(1, dt * 0.009);
-        if (Math.abs(target - p) < 0.0005) p = target;
-        pmx += (mx - pmx) * 0.06; pmy += (my - pmy) * 0.06;
-        var ap = api.render(p, pmx, pmy, now);
-        // quando l'iride si ferma su un lavoro, smette di cambiare fotogramma
-        if (p > 0.55 && frameTimer) { clearInterval(frameTimer); frameTimer = null; }
-        name.style.opacity = (1 - ease(seg(0.18, 0.42))).toFixed(3);
-        name.style.transform = 'translateY(' + (-seg(0.18, 0.5) * 30).toFixed(1) + 'px)';
-        tstop.textContent = 'T ' + (16 - api.open * 14.5).toFixed(1).replace('.0', '');
-        // l'iride si apre direttamente sul sito vero (che sta sotto l'intro), poi l'apertura si allarga a tutto schermo
-        var reveal = ease(seg(0.86, 1));
-        if (p > 0.6) {
-          if (!revealed) { revealed = true; html.classList.remove('has-intro'); fit(); }
-          var hole = ap.r * (1 + reveal * 2) + reveal * Math.hypot(W, H);
-          var m = 'radial-gradient(circle at ' + ap.x.toFixed(1) + 'px ' + ap.y.toFixed(1) + 'px, transparent ' + hole.toFixed(1) + 'px, #000 ' + (hole + 1.5).toFixed(1) + 'px)';
-          el.style.webkitMaskImage = el.style.maskImage = m;
-        } else if (revealed) {
-          revealed = false; html.classList.add('has-intro');
-          el.style.webkitMaskImage = el.style.maskImage = '';
-        }
-        if (p > 0.12) el.classList.add('is-active');
-        el.style.setProperty('--p', p.toFixed(3));
-        if (p >= 0.999 && !done) return close();
-      }
-      raf = requestAnimationFrame(tick);
-    }
-
-    function nudge(amount) {
+    var T = { logo: 0.25, logoOff: 0.8, name: 1.0, roles: 1.55, move: 3.35 };
+    var t0 = performance.now(), step = 0, moving = false, done = false;
+    function frame(now) {
       if (done) return;
-      lastInput = performance.now();
-      el.classList.add('is-active');
-      target = Math.max(0, Math.min(1, target + amount));
+      var t = (now - t0) / 1000;
+      if (t > T.logo && step === 0) { mark.classList.add('is-on'); step = 1; }
+      if (t > T.logoOff && step === 1) { mark.classList.add('is-off'); step = 2; }
+      if (t > T.name && step === 2) { name.classList.add('is-on'); step = 3; }
+      if (t > T.roles && step === 3) { name.classList.add('is-roles'); step = 4; }
+      if (t > T.move && !moving) toHome();
+      var k = Math.max(0, 1 - Math.max(0, t - 0.4) / 2.8);
+      sh.style.opacity = t < 0.12 ? 1 : Math.min(1, 0.12 + 0.18 * (1 - k) + Math.random() * 0.75 * k * k + (Math.random() < 0.2 * k ? 0.5 : 0)).toFixed(3);
+      requestAnimationFrame(frame);
     }
-    function onWheel(e) { e.preventDefault(); nudge(Math.max(-240, Math.min(240, e.deltaY || e.deltaX)) / 620); }
-    var touchY = null;
-    function onTouchStart(e) { touchY = e.touches[0].clientY; }
-    function onTouchMove(e) {
-      if (touchY === null) return;
-      e.preventDefault();
-      var y = e.touches[0].clientY;
-      nudge((touchY - y) / (H * 0.7));
-      touchY = y;
-    }
-    function onPointer(e) { mx = (e.clientX / W - 0.5) * 2; my = (e.clientY / H - 0.5) * 2; }
-    function onKey(e) {
-      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); finish(); }
-      else if (e.key === ' ' || e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); nudge(0.16); }
-      else if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); nudge(-0.16); }
-    }
-    function finish() { if (!api) return close(); finishing = true; lastInput = 0; el.classList.add('is-active'); }
-    function onResize() { W = innerWidth; H = innerHeight; if (api) api.resize(); }
-
-    function close() {
-      done = true;
-      if (frameTimer) clearInterval(frameTimer);
-      try { sessionStorage.setItem('lm-intro', '1'); } catch (e) {}
-      removeEventListener('keydown', onKey);
-      removeEventListener('resize', onResize);
+    function toHome() {
+      if (moving) return;
+      moving = true;
+      if (step < 4) { mark.classList.add('is-off'); name.classList.add('is-on', 'is-roles', 'is-quick'); }
+      // il sito compare sotto (con il suo nome ancora nascosto), lo sfondo dell'intro si dissolve
+      html.classList.add('intro-landing');
       html.classList.remove('has-intro');
       fit();
-      cancelAnimationFrame(raf);
-      if (api) api.dispose();
-      if (el.parentNode) el.parentNode.removeChild(el);
+      el.classList.add('is-move');
+      parts.forEach(function (p, i) {
+        var tg = targets[i];
+        if (!tg) return;
+        var s = textRect(p), d = textRect(tg), k = d.width / s.width;
+        if (i === 2) p.style.webkitTextStrokeWidth = (1 / k).toFixed(3) + 'px';
+        p.animate([{ transform: 'none' }, { transform: 'translate(' + (d.left - s.left) + 'px,' + (d.top - s.top) + 'px) scale(' + k + ')' }],
+          { duration: 950, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'forwards' });
+      });
+      // arrivato: compare il nome vero sotto, poi svanisce quello dell'intro sopra (il nome resta sempre pieno)
+      setTimeout(function () { html.classList.remove('intro-landing'); el.classList.add('is-land'); }, 960);
+      setTimeout(close, 1950);
     }
-
-    el.addEventListener('wheel', onWheel, { passive: false });
-    el.addEventListener('touchstart', onTouchStart, { passive: true });
-    el.addEventListener('touchmove', onTouchMove, { passive: false });
-    el.addEventListener('pointermove', onPointer);
-    $('.intro__enter', el).addEventListener('click', finish);
+    function close() {
+      if (done) return;
+      done = true;
+      try { sessionStorage.setItem('lm-intro', '1'); } catch (e) {}
+      html.classList.remove('has-intro', 'intro-landing');
+      removeEventListener('keydown', onKey);
+      if (el.parentNode) el.parentNode.removeChild(el);
+      fit();
+    }
+    function onKey(e) { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); toHome(); } }
+    el.addEventListener('click', toHome);
     addEventListener('keydown', onKey);
-    addEventListener('resize', onResize);
-    raf = requestAnimationFrame(tick);
-
-    // se il 3D non si può caricare (browser vecchio, niente WebGL, errore di rete) si entra subito nel sito
-    var giveUp = setTimeout(close, 8000);
-    // l'indirizzo va reso assoluto: import() lo risolverebbe rispetto alla cartella di main.js
-    import(new URL(root + 'assets/js/intro3d.js', location.href).href)
-      .then(function (m) { return m.createCamera(gl, { covers: big }); })
-      .then(function (a) {
-        clearTimeout(giveUp);
-        if (done) return a.dispose();
-        api = a;
-        el.classList.remove('is-loading');
-        start = lastInput = lastTick = performance.now();
-        frameTimer = setInterval(nextFrame, 900);
-      })
-      .catch(function (err) { if (window.console) console.warn('intro 3D non disponibile:', err); clearTimeout(giveUp); close(); });
+    addEventListener('resize', function () { if (!moving) fitName(); });
+    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(function () { if (!moving) fitName(); });
+    requestAnimationFrame(frame);
+    setTimeout(close, 9000); // rete di sicurezza: non si resta mai bloccati nell'intro
   }
 })();
 
@@ -690,5 +617,116 @@
     var done = function () { img.classList.remove('is-loading'); };
     img.addEventListener('load', done, { once: true });
     img.addEventListener('error', done, { once: true });
+  });
+})();
+
+
+/* ---------- "Director" e "DoP" dietro al nome: filtri grandi, legati a quelli sotto ---------- */
+(function () {
+  var ghosts = document.querySelectorAll('[data-ghost]');
+  if (!ghosts.length) return;
+  var sync = function () {
+    var a = document.querySelector('.filter.is-active');
+    var f = a ? a.getAttribute('data-filter') : 'all';
+    ghosts.forEach(function (g) {
+      var on = g.getAttribute('data-ghost') === f;
+      g.classList.toggle('is-active', on);
+      g.setAttribute('aria-pressed', on);
+    });
+  };
+  ghosts.forEach(function (g) {
+    g.addEventListener('click', function () {
+      var f = g.getAttribute('data-ghost');
+      var target = g.classList.contains('is-active') ? 'all' : f; // un secondo clic torna a tutti i lavori
+      var btn = document.querySelector('.filter[data-filter="' + target + '"]');
+      if (btn) btn.click();
+      sync();
+    });
+  });
+  var bar = document.querySelector('.filters');
+  if (bar) bar.addEventListener('click', function () { setTimeout(sync, 0); });
+  sync();
+})();
+
+
+/* ---------- easter egg: tre clic su "MANGINI" = False Color per 10 secondi ---------- */
+(function () {
+  var word = document.querySelector('.hero__word');
+  if (!word) return;
+  // scala False Color (come sui monitor da set): luminosità 0..1 -> colore
+  var ZONES = [
+    [0.025, [0.45, 0.15, 0.6]],   // nero chiuso: viola
+    [0.1, [0.13, 0.33, 0.85]],    // ombre profonde: blu
+    [0.38, null],                 // ombre: grigio
+    [0.44, [0.25, 0.75, 0.25]],   // grigio medio 18%: verde
+    [0.52, null],                 // grigio
+    [0.6, [0.95, 0.55, 0.7]],     // incarnato: rosa
+    [0.92, null],                 // luci: grigio
+    [0.98, [1, 0.85, 0.1]],       // quasi bruciato: giallo
+    [1.01, [0.95, 0.1, 0.1]]      // bruciato: rosso
+  ];
+  var N = 64, R = [], G = [], B = [];
+  for (var i = 0; i < N; i++) {
+    var v = (i + 0.5) / N, col = null;
+    for (var z = 0; z < ZONES.length; z++) if (v < ZONES[z][0]) { col = ZONES[z][1]; break; }
+    col = col || [v * 0.92, v * 0.92, v * 0.92];
+    R.push(col[0].toFixed(3)); G.push(col[1].toFixed(3)); B.push(col[2].toFixed(3));
+  }
+  var ns = 'http://www.w3.org/2000/svg';
+  var svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('style', 'position:absolute;width:0;height:0');
+  svg.innerHTML = '<filter id="fc-filter" color-interpolation-filters="sRGB">' +
+    '<feColorMatrix type="matrix" values="0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0 0 0 1 0"/>' +
+    '<feComponentTransfer><feFuncR type="discrete" tableValues="' + R.join(' ') + '"/><feFuncG type="discrete" tableValues="' + G.join(' ') +
+    '"/><feFuncB type="discrete" tableValues="' + B.join(' ') + '"/></feComponentTransfer></filter>';
+  document.body.appendChild(svg);
+
+  var bars = document.createElement('div');
+  bars.className = 'fc-bars';
+  bars.setAttribute('aria-hidden', 'true');
+  var hud = document.createElement('div');
+  hud.className = 'fc-hud';
+  hud.setAttribute('role', 'status');
+  var scale = ZONES.map(function (z, k) { var lo = k ? ZONES[k - 1][0] : 0; var c = z[1] ? 'rgb(' + z[1].map(function (x) { return Math.round(x * 255); }) + ')' : 'linear-gradient(90deg,rgb(' + [lo, lo, lo].map(function (x) { return Math.round(x * 235); }) + '),rgb(' + [z[0], z[0], z[0]].map(function (x) { return Math.round(Math.min(1, x) * 235); }) + '))'; return '<span style="flex:' + Math.max(0.6, (Math.min(1, z[0]) - lo) * 20).toFixed(2) + ';background:' + c + '"></span>'; }).join('');
+  hud.innerHTML = '<div><div class="fc-tag"><i></i>False Color</div><div class="fc-time">00:00:10:00</div></div>' +
+    '<div class="fc-legend"><div class="fc-keys"><span><b style="background:#7326a0"></b>Crush</span><span><b style="background:#40bf40"></b>18% Grey</span><span><b style="background:#f28cb3"></b>Skin</span><span><b style="background:#f21a1a"></b>Clip</span></div><div class="fc-scale">' + scale + '</div></div>';
+  document.body.appendChild(bars);
+  document.body.appendChild(hud);
+
+  var html = document.documentElement, timer = null, tick = null;
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function flash(then) {
+    if (reduced) return then();
+    bars.classList.remove('is-flash'); void bars.offsetWidth; bars.classList.add('is-flash');
+    setTimeout(then, 130); // il cambio avviene mentre le barre coprono lo schermo
+  }
+  function stop() {
+    clearTimeout(timer); clearInterval(tick);
+    flash(function () { html.classList.remove('fc'); });
+  }
+  function start() {
+    if (html.classList.contains('fc')) return stop();
+    flash(function () { html.classList.add('fc'); });
+    var end = Date.now() + 10000, t = hud.querySelector('.fc-time');
+    tick = setInterval(function () {
+      var ms = Math.max(0, end - Date.now()), s = Math.floor(ms / 1000), f = Math.floor((ms % 1000) / 40);
+      t.textContent = '00:00:' + String(s).padStart(2, '0') + ':' + String(f).padStart(2, '0');
+    }, 40);
+    timer = setTimeout(stop, 10000);
+  }
+  // tre clic (o tocchi) ravvicinati sulla scritta "MANGINI"; non conta i clic su Director / DoP
+  var hits = [];
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-ghost], a, button')) return;
+    var fit = word.querySelector('.fit');
+    if (!fit) return;
+    var r = document.createRange(); r.selectNodeContents(fit);
+    var b = r.getBoundingClientRect();
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) return;
+    var now = Date.now();
+    hits = hits.filter(function (h) { return now - h < 900; });
+    hits.push(now);
+    if (hits.length >= 3) { hits = []; start(); }
   });
 })();

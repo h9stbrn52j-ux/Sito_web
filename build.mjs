@@ -143,7 +143,7 @@ function layout({ path, root, title, description, image, current, body, bodyClas
     .map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`)
     .join('');
   return `<!doctype html>
-<html lang="en">
+<html lang="en" class="hero-b">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -178,7 +178,6 @@ function layout({ path, root, title, description, image, current, body, bodyClas
 <link rel="apple-touch-icon" href="${root}assets/img/apple-touch-icon.png?v=2">
 <link rel="manifest" href="${root}site.webmanifest">
 <link rel="preload" href="${root}assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="${root}assets/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${root}assets/css/style.css?v=${VERSION}">
 <script>document.documentElement.classList.add('js')</script>
 ${head}</head>
@@ -201,7 +200,7 @@ ${head}</head>
 </header>
 <div class="menu" id="menu" hidden>
   <nav class="menu__links" aria-label="Menu">${NAV.map(
-    (n) => `<a href="${root}${n.href}"${current === n.key ? ' aria-current="page"' : ''}>${esc(n.label)}</a>`
+    (n) => `<a href="${root}${n.href}"${current === n.key ? ' aria-current="page"' : ''}><span class="menu__t">${esc(n.label)}</span></a>`
   ).join('')}</nav>
   <div class="menu__foot"><a href="mailto:${site.email}">${site.email}</a><div class="menu__socials">${socials}</div></div>
 </div>
@@ -354,10 +353,11 @@ function home() {
   const body = `<section class="hero" id="top">
   <div class="hero__meta">
     <span>Lorenzo</span>
+    <span class="hero__roles-big" aria-hidden="true">Director <i>&amp;</i> DoP</span>
   </div>
   <h1 class="hero__word" data-fit><span class="sr">${esc(site.name)} — ${site.roles.map(esc).join(', ')} </span><span class="fit" aria-hidden="true">MANGINI</span></h1>
+  <div class="hero__ghost" data-fit role="group" aria-label="Filter projects by role"><span class="fit"><button type="button" class="ghost__b" data-ghost="director" aria-pressed="false">Director</button><span class="ghost__dot" aria-hidden="true">&nbsp;·&nbsp;</span><button type="button" class="ghost__b" data-ghost="dop" aria-pressed="false">DoP</button></span></div>
   <p class="hero__roles">Director <i>/</i> DoP</p>
-  ${site.service ? `<a class="service" href="${root}${site.service.href}"><span class="service__label">${esc(site.service.label)}</span><span class="service__text">${esc(site.service.text)}</span><span class="service__arrow" aria-hidden="true">→</span></a>` : ''}
 </section>
 <section class="work" aria-label="Selected work">
   <div class="filters" role="group" aria-label="Filter projects">
@@ -372,12 +372,11 @@ function home() {
   <div class="grid grid--reel" id="grid">
 ${listed.map((p, i) => card(p, root, { eager: i < 2, index: i })).join('\n')}
   </div>
+  ${site.service ? `<a class="service service--quiet" href="${root}${site.service.href}"><span class="service__label">${esc(site.service.label)}</span><span class="service__text">${esc(site.service.text)}</span><span class="service__arrow" aria-hidden="true">→</span></a>` : ''}
 </section>`;
   const head = `<script>try{if(!sessionStorage.getItem('lm-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('has-intro')}catch(e){}</script>
 <script type="application/json" id="intro-data">${JSON.stringify(covers)}</script>
 <link rel="preload" href="assets/video/bg-poster.jpg" as="image">
-<link rel="modulepreload" href="assets/js/intro3d.js">
-<link rel="modulepreload" href="assets/js/vendor/three.module.min.js">
 ${ld({ '@type': 'WebSite', '@id': `${site.url}/#website`, url: `${site.url}/`, name: site.name, alternateName: [site.title, 'lorenzomangini.com'], description: site.description, inLanguage: ['en', 'it'], publisher: { '@id': `${site.url}/#person` } })}${ld(person())}${ld({
     '@type': 'ItemList',
     name: 'Selected work',
