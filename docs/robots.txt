@@ -58,5 +58,6 @@ Disallow: /
 User-agent: *
 Allow: /
 Disallow: /studio/
+Disallow: /anteprima/
 
 Sitemap: https://lorenzomangini.com/sitemap.xml

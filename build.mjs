@@ -844,6 +844,7 @@ Disallow: /
 User-agent: *
 Allow: /
 Disallow: /studio/
+Disallow: /anteprima/
 
 Sitemap: ${site.url}/sitemap.xml
 `
