@@ -207,8 +207,23 @@ section { position: relative; }
 .play { opacity: 0.9; }
 @media (max-width: 820px) { .still { top: calc(-32px - 14vh); bottom: calc(-32px - 14vh); } }
 
-.th-vids { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 14px; }
-.th-vids button { color: var(--dim); } .th-vids button.is-on { color: var(--tungsten); }
+.th-vids { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
+.th-vids > span { width: 100%; margin-bottom: 2px; color: var(--tungsten); }
+.th-vids button { display: inline-flex; align-items: center; gap: 10px; padding: 11px 16px; border: 1px solid var(--faint); color: var(--paper); letter-spacing: 0.18em; transition: background 0.3s, color 0.3s, border-color 0.3s; }
+.th-vids button i { font-style: normal; color: var(--dim); transition: color 0.3s; }
+.th-vids button.is-on { background: var(--paper); border-color: var(--paper); color: #0a0908; }
+.th-vids button.is-on i { color: rgba(10, 9, 8, 0.55); }
+.th-vids button.is-on::after { content: '▶'; font-size: 8px; letter-spacing: 0; }
+@media (hover: hover) { .th-vids button:not(.is-on):hover { border-color: var(--tungsten); color: var(--tungsten); } }
+.th-vids button:active { transform: scale(0.97); }
+/* lo schermo si restringe per lasciare spazio alle versioni, così niente si sovrappone */
+.theatre.has-vids .th-player { width: min(100%, calc((100svh - 320px) * var(--ar))); }
+@media (max-width: 820px) {
+  .th-vids { gap: 8px; margin-top: 14px; }
+  .th-vids button { padding: 10px 11px; gap: 7px; letter-spacing: 0.12em; font-size: 10.5px; }
+  .th-player { width: min(100%, calc((100svh - 300px) * var(--ar))); }
+  .theatre.has-vids .th-player { width: min(100%, calc((100svh - 400px) * var(--ar))); }
+}
 
 @media (max-width: 820px) {
   .shot { margin-bottom: 64px; }
@@ -442,8 +457,9 @@ const embed = (v) => v.provider === 'youtube'
 function show(i, k = 0) {
   idx = (i + list.length) % list.length;
   const it = list[idx], vv = it.videos && it.videos.length > 1 ? it.videos : null, v = vv ? vv[k] : it.video;
-  const tv = $('[data-th-vids]'); tv.hidden = !vv;
-  tv.innerHTML = vv ? vv.map((x, j) => `<button type="button" class="${j === k ? 'is-on' : ''}" data-k="${j}"><span class="u">${x.label || 'Video ' + (j + 1)}</span></button>`).join('') : '';
+  const tv = $('[data-th-vids]'); tv.hidden = !vv; th.classList.toggle('has-vids', !!vv);
+  tv.innerHTML = vv ? vv.map((x, j) => `<button type="button" class="${j === k ? 'is-on' : ''}" data-k="${j}" aria-pressed="${j === k}"><i>${String(j + 1).padStart(2, '0')}</i>${x.label || 'Video ' + (j + 1)}</button>`).join('') : '';
+  if (vv) tv.insertAdjacentHTML('afterbegin', `<span>${vv.length} versions — choose one</span>`);
   tv.querySelectorAll('button').forEach((b) => (b.onclick = () => show(idx, +b.dataset.k)));
   player.style.setProperty('--ar', v.height > v.width ? '9 / 16' : '16 / 9');
   player.innerHTML = `<iframe src="${embed(v)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="${it.title}"></iframe>`;
