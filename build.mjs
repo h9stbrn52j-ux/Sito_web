@@ -385,6 +385,62 @@ ${ld({ '@type': 'WebSite', '@id': `${site.url}/#website`, url: `${site.url}/`, n
   write('index.html', layout({ path: '', root, title: site.title, description: site.description, current: 'work', body, bodyClass: 'page-home', head }));
 }
 
+// Home a pagina unica: il modello è content/home.html (stile e comportamento), i contenuti vengono da site.json.
+// Campi usati dei progetti: kind, role, category, cover, still (sfondo), palette, note (riconoscimenti),
+// previewStart (secondo da cui parte l'anteprima), singleVideo, e "label" sui video per scegliere la versione.
+function onePageHome() {
+  const root = './';
+  const listed = projects.filter((p) => p.listed !== false);
+  const vids = (bs) => bs.flatMap((b) => (b.type === 'row' ? vids(b.items) : b.type === 'video' && b.id ? [b] : []));
+  const pick = (v, keys) => Object.fromEntries(keys.filter((k) => v[k] !== undefined).map((k) => [k, v[k]]));
+  const works = [], shots = [], index = [];
+  for (const p of listed) {
+    const cats = p.categories, vs = vids(p.blocks), v = vs[0];
+    const vd = v ? { ...pick(v, ['provider', 'id', 'hash', 'width', 'height']), start: p.previewStart || 6 } : null;
+    const multi = vs.length > 1 && !p.singleVideo;
+    const note = p.note || '';
+    works.push({ videos: multi ? vs.map((b) => ({ ...pick(b, ['provider', 'id', 'hash', 'width', 'height']), label: b.label || b.caption || b.title || '' })) : [], slug: p.slug, title: p.title, kind: p.kind, role: p.role, credits: p.credits || [], note, video: vd });
+    const cov = `assets/img/covers/${p.cover}`;
+    const st = p.still ? `assets/img/stills/${p.still}` : '';
+    const pal = p.palette && p.palette.length ? `<span class="lab pal-h">Palette</span><ol>${p.palette.map((c) => `<li style="--c:${esc(c.hex)};--g:${Math.max(c.share || 0, 0.07)}"><i></i><span>${esc(c.hex)}</span></li>`).join('')}</ol>` : '';
+    shots.push(`<a class="shot" id="w-${p.slug}" href="${p.slug}/" data-slug="${p.slug}" data-c="${cats.join(' ')}">
+  ${st ? `<img class="still" src="${st}-960.webp" srcset="${st}-960.webp 960w, ${st}-1920.webp 1920w" sizes="100vw" alt="" loading="lazy" decoding="async">` : ''}
+  <div class="frame"${vd ? ` data-pv="${esc(JSON.stringify(vd))}"` : ''}><img src="${cov}-800.webp" srcset="${cov}-800.webp 800w, ${cov}.webp 1600w" sizes="(max-width: 820px) 100vw, 80vw" alt="${esc(p.title)}" loading="lazy">
+    <span class="play"><span>Watch</span><b></b></span></div>
+  <div class="strip pal" aria-label="Palette">${pal}</div>
+  <div class="cap"><div><h3>${esc(p.title)}</h3>${note ? `<p class="note"><span aria-hidden="true">✦</span> ${esc(note)}</p>` : ''}</div><p class="lab">${esc(p.kind)}${p.kind && p.role ? ' · ' : ''}${esc(p.role)}${multi ? ` · ${vs.length} video` : ''}</p></div>
+</a>`);
+    index.push(`<li data-c="${cats.join(' ')}"><a href="#w-${p.slug}"><span class="ix-t">${esc(p.title)}${note ? ' <i aria-label="award">✦</i>' : ''}</span><span class="ix-k lab">${esc(p.kind)}</span></a></li>`);
+  }
+  const cnt = (k) => (k === 'all' ? listed.length : listed.filter((p) => p.categories.includes(k)).length);
+  const filters = [['all', 'All'], ['director', 'Director'], ['dop', 'DoP']].map(([k, l]) => `<button type="button" data-f="${k}" class="${k === 'all' ? 'is-on' : ''}">${l}<sup>${cnt(k)}</sup></button>`).join('');
+  const va = projects.find((p) => p.slug === 'vertical-adv');
+  const rv = va ? vids(va.blocks).filter((r) => r.thumb) : [];
+  const th = (t) => `assets/img/${/\.(jpe?g|webp)$/i.test(t) ? t : `${t}.webp`}`;
+  const reels = rv.map((r) => `<button class="reel" type="button" aria-label="Play reel"><img src="${th(r.thumb)}" alt="" loading="lazy"></button>`).join('');
+  const reelsData = rv.map((r) => pick(r, ['provider', 'id', 'hash', 'width', 'height', 'title']));
+  const clients = (data.vertical && data.vertical.clients) || [];
+  const logos = [...clients, ...clients].map((c) => `<img src="assets/img/logos/${esc(c.file)}" alt="${esc(c.name)}" style="height:${Math.round(40 * (c.scale || 1))}px">`).join('');
+  const socials = site.socials.map((s) => `<a class="u" href="${esc(s.url)}">${esc(s.label)}</a>`).join(' ');
+  // intestazione (descrizione, anteprime social, icone, dati per Google) presa dal layout comune
+  const full = layout({ path: '', root, title: site.title, description: site.description, current: 'work', body: '' });
+  const meta = full.slice(full.indexOf('<meta name="description"'), full.indexOf('<link rel="preload" href="' + root + 'assets/fonts/archivo.woff2"'));
+  const head = meta + ld({ '@type': 'WebSite', '@id': `${site.url}/#website`, url: `${site.url}/`, name: site.name, alternateName: [site.title, 'lorenzomangini.com'], description: site.description, inLanguage: ['en', 'it'] }) +
+    ld({ '@type': 'ItemList', name: 'Selected work', itemListElement: listed.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.fullTitle, url: `${site.url}/${p.slug}/` })) }) +
+    '<link rel="preload" href="assets/video/color/bg-poster.jpg" as="image">';
+  let t = readFileSync(join(ROOT, 'content/home.html'), 'utf8');
+  const fill = {
+    __HEAD__: head, __TITLE__: esc(site.title), __FILTERS__: filters, __WORKS__: shots.join('\n'), __INDEX__: index.join(''), __REELS__: reels, __LOGOS__: logos,
+    __ABOUT__: data.about.html, __ROLES__: site.roles.map(esc).join('<br>'), __LOCATION__: esc(site.location), __SOCIALS__: socials, __EMAIL__: esc(site.email),
+    __DATA__: JSON.stringify({ works, reels: reelsData }).replace(/</g, '\\u003c'),
+  };
+  for (const [k, v] of Object.entries(fill)) {
+    if (!t.includes(k)) fail(`content/home.html: manca il segnaposto ${k}.`);
+    t = t.split(k).join(v);
+  }
+  write('index.html', t);
+}
+
 function nextOf(p) {
   const list = projects.filter((x) => x.listed !== false);
   const k = list.indexOf(p);
@@ -762,7 +818,7 @@ if (missing.length) {
   process.exit(1);
 }
 
-home();
+onePageHome();
 projects.forEach((p, i) => (p.slug === 'vertical-adv' && data.vertical ? verticalPage(p) : projectPage(p, i)));
 about();
 contact();
