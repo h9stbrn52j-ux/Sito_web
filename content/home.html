@@ -408,12 +408,22 @@ function fit() {
     el.style.fontSize = (100 * el.clientWidth / r.getBoundingClientRect().width * 0.995).toFixed(2) + 'px';
   });
 }
-fit(); addEventListener('resize', fit);
+// i titoli grandi non devono mai uscire dallo schermo: se sono troppo larghi, si rimpiccioliscono
+function fitMax() {
+  $$('.word:not([data-fit])').forEach((el) => {
+    el.style.transition = 'none'; el.style.fontSize = '';
+    const r = document.createRange(); r.selectNodeContents(el);
+    const w = r.getBoundingClientRect().width, avail = el.clientWidth;
+    if (w > avail) el.style.fontSize = (parseFloat(getComputedStyle(el).fontSize) * avail / w * 0.98).toFixed(2) + 'px';
+  });
+}
+const fitAll = () => { fit(); fitMax(); };
+fitAll(); addEventListener('resize', fitAll);
 // il nome si ricalcola ogni volta che la sua larghezza cambia (es. quando arriva il carattere)
-if ('ResizeObserver' in window) { let busy = false; const ro = new ResizeObserver(() => { if (busy) return; busy = true; requestAnimationFrame(() => { fit(); busy = false; }); }); $$('[data-fit] .fit').forEach((e) => ro.observe(e)); }
-[300, 1000, 2500].forEach((t) => setTimeout(fit, t));
+if ('ResizeObserver' in window) { let busy = false; const ro = new ResizeObserver(() => { if (busy) return; busy = true; requestAnimationFrame(() => { fitAll(); busy = false; }); }); $$('[data-fit] .fit').forEach((e) => ro.observe(e)); }
+[300, 1000, 2500].forEach((t) => setTimeout(fitAll, t));
 // ricalcola quando il carattere è davvero caricato (prima la misura sarebbe sbagliata)
-if (document.fonts) { document.fonts.ready.then(fit); document.fonts.load('600 100px Archivo').then(fit); document.fonts.addEventListener('loadingdone', fit); }
+if (document.fonts) { document.fonts.ready.then(fitAll); document.fonts.load('600 100px Archivo').then(fitAll); document.fonts.addEventListener('loadingdone', fitAll); }
 
 // menu: porta alle sezioni, e segna quella in cui ti trovi
 const links = $$('.nav a');
